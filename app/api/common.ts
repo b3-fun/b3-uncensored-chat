@@ -40,6 +40,12 @@ export async function requestOpenai(req: NextRequest) {
     baseUrl = baseUrl.slice(0, -1);
   }
 
+  // B3IQ's sandbox endpoint (OPENAI_BASE_URL, http://127.0.0.1:7700/v1/infer) serves
+  // OpenAI routes as /v1/infer/chat/completions, with no second /v1.
+  if (baseUrl.endsWith("/v1/infer") && path.startsWith("v1/")) {
+    path = path.slice("v1/".length);
+  }
+
   console.log("[Proxy] ", path);
   console.log("[Base Url]", baseUrl);
 

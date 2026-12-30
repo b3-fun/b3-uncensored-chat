@@ -250,8 +250,8 @@ export function SideBar(props: { className?: string }) {
       {...props}
     >
       <SideBarHeader
-        title="NextChat"
-        subTitle="Build your own AI assistant."
+        title="B3IQ Uncensored Chat"
+        subTitle="Uncensored models, run on B3IQ."
         logo={<NextChatIcon />}
         shouldNarrow={shouldNarrow}
       >

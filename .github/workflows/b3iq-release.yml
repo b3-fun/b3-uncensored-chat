@@ -1,0 +1,40 @@
+# Builds the app once into the release file that b3iq.yaml's install step downloads. A B3IQ service is too small to
+# build Next.js itself. Push a tag such as b3iq-v0.1.0, then put the URL and sha256 this job prints into
+# b3iq/release.txt.
+name: B3IQ release
+
+on:
+  push:
+    tags: ["b3iq-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: yarn
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      - run: yarn build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+      - name: Pack the standalone server with its static files
+        run: |
+          mkdir -p out/.next
+          cp -R .next/standalone/. out/
+          cp -R .next/static out/.next/static
+          cp -R public out/public
+          tar -czf b3iq-uncensored-chat.tgz -C out .
+          sha256sum b3iq-uncensored-chat.tgz | tee b3iq-uncensored-chat.tgz.sha256
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" b3iq-uncensored-chat.tgz b3iq-uncensored-chat.tgz.sha256 \
+            --prerelease --title "$GITHUB_REF_NAME" --notes "Build of ${GITHUB_SHA} for b3iq.yaml."
+          echo "b3iq/release.txt: https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/b3iq-uncensored-chat.tgz $(cut -d' ' -f1 b3iq-uncensored-chat.tgz.sha256)"

@@ -40,6 +40,12 @@ export async function requestOpenai(req: NextRequest) {
     baseUrl = baseUrl.slice(0, -1);
   }
 
+  // B3IQ's sandbox endpoint (OPENAI_BASE_URL, http://127.0.0.1:7700/v1/infer) serves
+  // OpenAI routes as /v1/infer/chat/completions, with no second /v1.
+  if (baseUrl.endsWith("/v1/infer") && path.startsWith("v1/")) {
+    path = path.slice("v1/".length);
+  }
+
   console.log("[Proxy] ", path);
   console.log("[Base Url]", baseUrl);
 
@@ -143,6 +149,18 @@ export async function requestOpenai(req: NextRequest) {
     }
   }
 
+  if (
+    serverConfig.thinkingOff &&
+    path.endsWith("chat/completions") &&
+    req.body
+  ) {
+    fetchOptions.body = withThinkingOff(
+      typeof fetchOptions.body === "string"
+        ? fetchOptions.body
+        : await req.text(),
+    );
+  }
+
   try {
     const res = await fetch(fetchUrl, fetchOptions);
 
@@ -183,4 +201,15 @@ export async function requestOpenai(req: NextRequest) {
   } finally {
     clearTimeout(timeoutId);
   }
+}
+
+// B3IQ_THINKING=off asks the model to answer without thinking first. A model whose serving path drops the flag still
+// thinks, and the chat shows that thinking in a quote.
+function withThinkingOff(body: string) {
+  const json = JSON.parse(body);
+  json.chat_template_kwargs = {
+    ...json.chat_template_kwargs,
+    enable_thinking: false,
+  };
+  return JSON.stringify(json);
 }

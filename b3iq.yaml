@@ -1,0 +1,50 @@
+version: 1
+name: uncensored-chat
+description: A chat web app on B3IQ inference, with an uncensored model as the default. A rebranded fork of NextChat (MIT).
+
+infer:
+  models:
+    - id: b3iq/qwen3.8-27b-abliterated
+      kind: chat
+
+services:
+  - name: chat
+    description: The chat web app. Its server sends each chat to B3IQ, so no API key is set by hand.
+    # Building Next.js needs about 2 GB of memory, more than this service should keep. A GitHub Action builds the
+    # app once into a release file, and install downloads that file and checks its sha256 (b3iq/release.txt).
+    build:
+      template: base
+      lockfiles: [b3iq/release.txt]
+      install: [bash, -euo, pipefail, -c, 'read -r url sha < b3iq/release.txt && curl -fsSL "$url" -o app.tgz && echo "$sha  app.tgz" | sha256sum -c - && mkdir -p dist && tar -xzf app.tgz -C dist && rm app.tgz']
+      egress:
+        mode: allowlist
+        allow: [github.com, objects.githubusercontent.com, release-assets.githubusercontent.com]
+      timeout_s: 600
+    command: [node, dist/server.js]
+    env:
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      NEXT_TELEMETRY_DISABLED: "1"
+      # B3IQ's endpoint inside the sandbox; uses below gives the service its key.
+      BASE_URL: http://127.0.0.1:7700/v1/infer
+      DEFAULT_MODEL: b3iq/qwen3.8-27b-abliterated
+      CUSTOM_MODELS: -all,+b3iq/qwen3.8-27b-abliterated
+      HIDE_USER_API_KEY: "1"
+      DISABLE_FAST_LINK: "1"
+      B3IQ_THINKING: "off"
+    ports:
+      # Anyone with the link can chat, on the deploying organization's tokens. Use public to let anyone in: that
+      # needs credit on your account.
+      - { port: 3000, access: link }
+    readiness:
+      http: { port: 3000, path: / }
+      timeout_s: 120
+    vcpu: 1
+    memory_mib: 512
+    uses:
+      - model/b3iq/qwen3.8-27b-abliterated
+    grant:
+      spend_cap_usd: 25
+    egress:
+      mode: deny
+    restart: on-failure

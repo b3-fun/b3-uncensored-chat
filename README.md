@@ -1,3 +1,18 @@
+# B3IQ Uncensored Chat
+
+A chat web app that runs on [B3IQ](https://b3iq.org), with an uncensored model as the default: `b3iq/qwen3.8-27b-abliterated`. Deploy it with one command, and the app's server sends each chat to B3IQ inference, so nobody sets up an API key by hand.
+
+```bash
+b3iq deploy b3-fun/b3-uncensored-chat
+```
+
+- **Who can chat:** anyone with the app's link. Every chat is billed to the organization that deployed it, up to the monthly cap in [`b3iq.yaml`](b3iq.yaml) ($25, the service's own CPU and memory included).
+- **Change the app:** edit the code, push a tag `b3iq-v*`, and copy the URL and sha256 the release job prints into `b3iq/release.txt`. The B3IQ service is too small to build Next.js itself.
+
+This is a fork of NextChat (MIT). [UPSTREAM.md](UPSTREAM.md) lists what changed. NextChat's own README follows.
+
+---
+
 <div align="center">
 
 <a href='https://nextchat.club'>

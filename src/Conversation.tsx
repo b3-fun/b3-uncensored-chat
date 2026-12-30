@@ -2,7 +2,8 @@ import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState } fr
 import { ArrowDown, Check, Copy, Pencil, RotateCcw } from 'lucide-react'
 import { MAX_MESSAGE } from './config'
 import { useCopy } from './hooks'
-import { ask, askAgain, type Chat, type Message, type Run } from './store'
+import { ask, askAgain, useStore, type Chat, type Message, type Run } from './store'
+import { feel } from './touch'
 import { Button, IconButton } from './ui/controls'
 import { Deploy } from './ui/Deploy'
 import { Fallback } from './ui/Fallback'
@@ -52,6 +53,11 @@ export function Conversation({ chat, run }: { chat: Chat; run?: Run }) {
   // For a screen reader: a reply is read out when it was written while the chat was open.
   const wrote = useRef(false)
   wrote.current ||= writing
+  const none = useStore((s) => s.left === 0)
+  useEffect(() => {
+    if (writing || !wrote.current || end.end === 'stopped') return
+    feel(none ? 'warning' : end.end && end.end !== 'cut' ? 'error' : 'success')
+  }, [writing])
   useLayoutEffect(() => {
     if (!writing) return
     follow.current = 'question'
@@ -82,15 +88,15 @@ export function Conversation({ chat, run }: { chat: Chat; run?: Run }) {
           {chat.messages.map((m, i) => {
             const last = i === chat.messages.length - 1
             return m.role === 'user' ? (
-              <Question key={m.id} chat={chat.id} message={m} still={Boolean(run)} />
+              <Question key={m.id} chat={chat.id} message={m} still={writing || none} />
             ) : (
-              <Reply key={m.id} chat={chat.id} message={m} last={last} phase={last ? run?.phase : undefined} still={Boolean(run)} />
+              <Reply key={m.id} chat={chat.id} message={m} last={last} phase={last ? run?.phase : undefined} still={writing || none} />
             )
           })}
           {!run && end.role === 'user' && (
             <p className="end">
               This question has no reply.
-              <TryAgain chat={chat.id} message={end.id} />
+              {!none && <TryAgain chat={chat.id} message={end.id} />}
             </p>
           )}
         </div>
@@ -170,6 +176,7 @@ const ENDS: Record<NonNullable<Message['end']>, string> = {
   limit: 'This chat has used its budget for the month.',
   slow_down: 'You sent many messages in a short time. Try again in a few minutes.',
   refused: 'This message could not be sent. It may be too long.',
+  used: 'This network has used its free messages for today.',
   down: 'The connection to the model broke off.',
   offline: 'You are offline.',
 }
@@ -197,9 +204,9 @@ const Reply = memo(function Reply({ chat, message, last, phase, still }: { chat:
       {!phase && end && (
         <p className="end" data-failed={Boolean(failed) && end !== 'limit'} role={failed ? 'alert' : undefined}>
           {ENDS[end]}
-          {last && (failed || !text) && end !== 'limit' && <TryAgain chat={chat} message={message.id} />}
+          {last && !still && (failed || !text) && end !== 'limit' && <TryAgain chat={chat} message={message.id} />}
           {last && end === 'limit' && <Deploy />}
-          {last && end === 'cut' && <Button onClick={() => ask(chat, 'Go on')}>Go on</Button>}
+          {last && !still && end === 'cut' && <Button onClick={() => ask(chat, 'Go on')}>Go on</Button>}
         </p>
       )}
       {!phase && text && (

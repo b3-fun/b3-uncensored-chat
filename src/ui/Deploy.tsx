@@ -1,9 +1,9 @@
 import { ArrowUpRight } from 'lucide-react'
-import { REPO } from '../config'
+import { DEPLOY } from '../config'
 
-export function Deploy() {
+export function Deploy({ tone = 'pale' }: { tone?: 'pale' | 'blue' }) {
   return (
-    <a className="btn btn-pale deploy" href={REPO} target="_blank" rel="noreferrer">
+    <a className={`btn btn-${tone} deploy`} href={DEPLOY} target="_blank" rel="noreferrer">
       Deploy your own
       <ArrowUpRight />
     </a>

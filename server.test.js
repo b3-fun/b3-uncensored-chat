@@ -4,7 +4,7 @@ import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { app, conversation, MAX_HISTORY, MAX_MESSAGE, settings } from './server.js'
+import { app, conversation, MAX_HISTORY, MAX_MESSAGE, network, settings } from './server.js'
 
 const root = mkdtempSync(join(tmpdir(), 'chat-'))
 writeFileSync(join(root, 'index.html'), '<script id="config" type="application/json">{}</script>')
@@ -15,7 +15,7 @@ let answers = []
 const model = createServer(async (req, res) => {
   let body = ''
   for await (const chunk of req) body += chunk
-  asked.push({ url: req.url, key: req.headers.authorization, body: JSON.parse(body) })
+  asked.push({ url: req.url, key: req.headers.authorization, log: req.headers['x-b3os-capture-content'], body: JSON.parse(body) })
   ;(answers.shift() ?? words('Hi'))(res)
 })
 const words = (...text) => (res) => {
@@ -50,6 +50,7 @@ test('passes a chat on, with the model and the limits from the server', async ()
   assert.deepEqual(await lines(question), [{ text: 'Hel' }, { text: 'lo' }, { done: { tokens: 100, speed: 50 } }])
   assert.equal(asked[0].url, '/chat/completions')
   assert.equal(asked[0].key, 'Bearer test-key')
+  assert.equal(asked[0].log, 'off')
   assert.equal(asked[0].body.model, 'b3iq/qwen3.8-27b-abliterated')
   assert.equal(asked[0].body.max_tokens, 4096)
   assert.deepEqual(asked[0].body.messages, [{ role: 'system', content: 'Be candid.' }, ...question])
@@ -164,4 +165,35 @@ test('serves the page with the model in it, and nothing outside dist', async () 
   assert.equal((await fetch(address, { headers: { 'if-none-match': page.headers.get('etag') } })).status, 304)
   assert.equal((await fetch(`${address}/..%2fserver.js`)).status, 404)
   assert.equal((await fetch(`${address}/healthz`)).status, 200)
+})
+
+test('gives an address three times the free messages, for a day', async (t) => {
+  const { address, send } = await start({ FREE_MESSAGES: '2', VISITOR_LIMIT: '1' })
+  const from = (visitor) => send(question, { headers: { 'x-forwarded-for': visitor } })
+  const page = await (await fetch(address)).text()
+  assert.equal(JSON.parse(page.match(/<script id="config"[^>]*>(.*?)<\/script>/)[1]).free, 2)
+  for (let i = 0; i < 6; i++) assert.equal((await from('203.0.113.7')).status, 200)
+  const refused = await from('203.0.113.7')
+  assert.equal(refused.status, 429)
+  assert.deepEqual(await refused.json(), { error: 'used' })
+  assert.equal((await from('203.0.113.8')).status, 200)
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 86_400_001 })
+  assert.equal((await from('203.0.113.7')).status, 200)
+})
+
+test('counts one IPv6 network as one visitor', () => {
+  assert.equal(network('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), network('2001:db8:1:2::1'))
+  assert.notEqual(network('2001:db8:1:2::1'), network('2001:db8:1:3::1'))
+  assert.equal(network('2001:db8::1'), '2001:db8:0:0')
+  assert.equal(network('::ffff:203.0.113.7'), '::ffff:203.0.113.7')
+  assert.equal(network('203.0.113.7'), '203.0.113.7')
+})
+
+test('never writes a message to its log', async (t) => {
+  const { lines } = await start()
+  const log = [t.mock.method(console, 'error', () => {}), t.mock.method(console, 'log', () => {})]
+  answers = [(res) => res.writeHead(200).end('data: {"secret words\n\n'), refuse(400, 'invalid_request')]
+  await lines([{ role: 'user', content: 'secret words' }])
+  await lines([{ role: 'user', content: 'secret words' }])
+  assert.doesNotMatch(JSON.stringify(log.flatMap((m) => m.mock.calls.map((c) => c.arguments.map(String)))), /secret/)
 })

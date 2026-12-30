@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { feel } from './touch'
 
 export function useMedia(query: string) {
   return useSyncExternalStore(
@@ -67,5 +68,5 @@ export function useCopy(): [boolean, (text: string) => void] {
     const timer = setTimeout(() => setCopied(false), 1600)
     return () => clearTimeout(timer)
   }, [copied])
-  return [copied, (text) => void navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})]
+  return [copied, (text) => void navigator.clipboard.writeText(text).then(() => (feel('light'), setCopied(true)), () => {})]
 }

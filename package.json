@@ -2,7 +2,7 @@
   "name": "b3-uncensored-chat",
   "version": "1.0.0",
   "private": true,
-  "description": "A chat app for an uncensored model, running on B3IQ",
+  "description": "A private, open-source chat with an uncensored model, running on B3IQ",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -36,6 +36,7 @@
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "typescript": "^7.1.2",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "web-haptics": "^0.0.6"
   }
 }

@@ -1,5 +1,6 @@
-import type { ComponentProps, ReactNode, RefObject } from 'react'
+import { useEffect, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import { AlertDialog, Tooltip } from 'radix-ui'
+import { feel } from '../touch'
 
 type Tone = 'blue' | 'pale' | 'red' | 'ghost'
 
@@ -33,6 +34,7 @@ type ConfirmProps = { title: string; body: string; action: string; onConfirm: ()
 
 /** The one dialog that asks before something is deleted. Afterwards the focus goes to `back`. */
 export function Confirm({ title, body, action, onConfirm, onClose, back }: ConfirmProps) {
+  useEffect(() => feel('warning'), [])
   return (
     <AlertDialog.Root open onOpenChange={(open) => !open && onClose()}>
       <AlertDialog.Portal>

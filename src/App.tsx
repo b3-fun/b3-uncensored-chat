@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { PanelLeft, SquarePen } from 'lucide-react'
+import { Lock, PanelLeft, SquarePen } from 'lucide-react'
 import { Dialog, Tooltip } from 'radix-ui'
 import { Composer, focusField } from './Composer'
+import { config } from './config'
 import { Conversation } from './Conversation'
 import { useOpenChat, usePhone, useTheme } from './hooks'
 import { Sidebar } from './Sidebar'
-import { Headline, Starters } from './Start'
+import { Facts, Headline, Starters } from './Start'
 import { ask, useStore } from './store'
+import { feel } from './touch'
 import { Brand } from './ui/Brand'
 import { IconButton } from './ui/controls'
 import { Deploy } from './ui/Deploy'
+import { Privacy } from './ui/Privacy'
+import { UsedUp } from './UsedUp'
 
 const UNSAVED = {
   full: 'No room left in this browser, so new chats are gone when you close the page.',
@@ -24,6 +28,8 @@ export function App() {
   const run = useStore((s) => s.runs.find((r) => r.chat === open))
   const saved = useStore((s) => s.chats.length > 0)
   const unsaved = useStore((s) => s.unsaved)
+  // The last free reply is still being written: its Stop button is in the message box.
+  const used = useStore((s) => s.left === 0) && !run
   // The list opens by itself only when there is something in it.
   const [list, setList] = useState(() => saved && matchMedia('(min-width: 1024px)').matches)
   const [drawer, setDrawer] = useState(false)
@@ -49,6 +55,7 @@ export function App() {
   }
   // The first message moves the message box from the middle of the page to its foot.
   const send = (text: string) => {
+    feel('light')
     const start = () => go(ask(chat?.id ?? null, text))
     if (chat || !document.startViewTransition) start()
     else document.startViewTransition(() => flushSync(start))
@@ -114,14 +121,23 @@ export function App() {
                 <SquarePen />
               </IconButton>
             )}
-            <Deploy />
+            {config.free > 0 && !used && <Deploy />}
           </header>
 
           {chat ? <Conversation key={chat.id} chat={chat} run={run} /> : <Headline />}
-          <Composer key={`box ${chat?.id}`} field={field} chat={chat?.id ?? null} busy={Boolean(run)} onSend={send} />
-          {!chat && <Starters onPick={send} />}
+          {used ? <UsedUp /> : <Composer key={`box ${chat?.id}`} field={field} chat={chat?.id ?? null} busy={Boolean(run)} onSend={send} />}
+          {!chat && !used && <Starters onPick={send} />}
+          {!chat && config.free > 0 && <Facts />}
           <p className="fine">
-            Can be wrong or offensive. {unsaved ? <strong role="alert">{UNSAVED[unsaved]}</strong> : 'Saved only in this browser.'}
+            {unsaved ? (
+              <strong role="alert">{UNSAVED[unsaved]}</strong>
+            ) : (
+              <Privacy className="fine-link">
+                <Lock />
+                Private: saved only in this browser.
+              </Privacy>
+            )}{' '}
+            Can be wrong.
           </p>
         </main>
       </div>

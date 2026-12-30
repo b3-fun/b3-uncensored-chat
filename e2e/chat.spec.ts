@@ -225,3 +225,92 @@ test('fits a low window', async ({ page }) => {
   await expect(page.locator('.composer')).toBeInViewport({ ratio: 1 })
   await expect(page.getByRole('heading')).toHaveCount(0)
 })
+
+test('says what happens to a message', async ({ page }) => {
+  await page.getByRole('button', { name: /^Private: saved/ }).click()
+  await expect(page.getByRole('dialog')).toContainText('never logged or used for training')
+  // The three facts are for a public demo.
+  await expect(page.getByRole('link', { name: /^Yours to deploy/, includeHidden: true })).toHaveCount(0)
+})
+
+test('taps on a phone and nowhere else', async ({ page, isMobile }) => {
+  await page.addInitScript(() => {
+    const taps: unknown[] = ((window as any).taps = [])
+    Navigator.prototype.vibrate = (pattern) => taps.push(pattern) > 0
+  })
+  await page.reload()
+  const taps = () => page.evaluate(() => (window as any).taps.length)
+  expect(await taps()).toBe(0)
+  await send(page, 'Lisbon')
+  await expect(reply(page)).toContainText('45 tokens/s')
+  // Once for sending and once for the finished reply.
+  await expect.poll(taps).toBe(isMobile ? 2 : 0)
+})
+
+test.describe('a public demo', () => {
+  test.beforeEach(async ({ page }, info) => {
+    // Every test is a visitor of its own.
+    await page.setExtraHTTPHeaders({ 'x-forwarded-for': `${info.testId} ${info.repeatEachIndex} ${info.retry}` })
+    await page.goto('http://127.0.0.1:4402/')
+  })
+  const over = (page: Page) => page.getByRole('region', { name: 'Today’s free messages are used up' })
+
+  test('offers a copy of one’s own after the free messages', async ({ page }) => {
+    const own = page.getByRole('link', { name: /^Yours to deploy/ })
+    await expect(own).toContainText('2 free messages a day here')
+    await expect(own).toHaveAttribute('href', /b3iq\.org\/platform\/deploy\?repo=b3-fun\/b3-uncensored-chat$/)
+    await send(page, 'Lisbon')
+    await expect(page.locator('main')).toContainText('Last free message today')
+    await send(page, 'slow')
+    await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
+    await expect(over(page)).toHaveCount(0)
+    await expect(over(page)).toBeFocused({ timeout: 15_000 })
+    await expect(reply(page)).toContainText('word30')
+    await expect(box(page)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Write it again' })).toHaveCount(0)
+    await expect(over(page).getByRole('link', { name: 'Deploy your own' })).toHaveAttribute('href', /^https:\/\/b3iq\.org\/platform\/deploy/)
+    await page.reload()
+    await expect(over(page)).toBeVisible()
+    // The next day.
+    await page.clock.setFixedTime(Date.now() + 86_400_000)
+    await page.reload()
+    await expect(box(page)).toBeVisible()
+  })
+
+  test('doesn’t count a message that got no reply', async ({ page }) => {
+    await send(page, 'broken')
+    await expect(reply(page).getByRole('button', { name: 'Try again' })).toBeVisible()
+    await expect(page.locator('main')).toContainText('2 free messages left today')
+  })
+
+  test('says when the network has used its messages', async ({ page }) => {
+    await page.route('**/api/chat', (route) => route.fulfill({ status: 429, json: { error: 'used' } }))
+    await send(page, 'Lisbon')
+    await expect(reply(page)).toContainText('This network has used its free messages for today.')
+    await expect(over(page)).toBeVisible()
+  })
+
+  test('takes the chats along to another copy', async ({ page }) => {
+    await send(page, 'Lisbon')
+    await expect(reply(page)).toContainText('45 tokens/s')
+    await send(page, 'Porto')
+    const saved = page.waitForEvent('download')
+    await over(page).getByRole('button', { name: 'Take your chats along' }).click()
+    const file = await (await saved).path()
+    await expect(over(page)).toContainText('Open it from the chat list')
+
+    await page.goto('http://127.0.0.1:4400/')
+    const chats = await list(page)
+    const pick = async (name: string | { name: string; mimeType: string; buffer: Buffer }) => {
+      const chooser = page.waitForEvent('filechooser')
+      await chats.getByRole('button', { name: 'Open saved chats' }).click()
+      await (await chooser).setFiles(name as string)
+    }
+    await pick({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from('{"chats":[{"id":"../x","title":1}]}') })
+    await expect(chats.getByRole('status')).toHaveText('There are no chats in this file.')
+    await pick(file)
+    await expect(chats.getByRole('status')).toHaveCount(0)
+    await chats.getByRole('button', { name: 'Lisbon', exact: true }).click()
+    await expect(reply(page)).toContainText('You said: Porto')
+  })
+})

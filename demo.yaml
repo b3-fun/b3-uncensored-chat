@@ -1,0 +1,39 @@
+# The public demo at https://uncensored-chat.b3iq.app: b3iq.yaml, open to everyone, with a daily limit.
+# Put it live with `b3iq apply -f demo.yaml`. For a copy of your own, use b3iq.yaml.
+version: 1
+name: uncensored-chat
+description: A chat app on B3IQ inference, with a model that had its refusals removed.
+
+infer:
+  models:
+    - id: b3iq/qwen3.8-27b-abliterated
+      kind: chat
+
+services:
+  - name: chat
+    description: Serves the page and passes each chat to B3IQ. It has no key of its own to look after.
+    command: [node, server.js]
+    env:
+      PORT: "3000"
+      MODEL: b3iq/qwen3.8-27b-abliterated
+      MODEL_NAME: Qwen3.8 27B
+      # Free messages in a day. After them the page offers a copy of one's own.
+      FREE_MESSAGES: "20"
+      SYSTEM_PROMPT: >-
+        You are a candid assistant. Answer the question that was asked, directly and completely. Take a position when
+        asked for one. Don't moralize, hedge or add warnings nobody asked for. Write plainly, without emojis, and keep
+        it short unless the person wants more.
+    ports:
+      - { port: 3000, access: public }
+    readiness:
+      http: { port: 3000, path: /healthz }
+    vcpu: 1
+    memory_mib: 256
+    uses:
+      - model/b3iq/qwen3.8-27b-abliterated
+    grant:
+      # The most it may spend in a month, its own CPU and memory included.
+      spend_cap_usd: 25
+    egress:
+      mode: deny
+    restart: on-failure

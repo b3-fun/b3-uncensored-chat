@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
+import { config } from './config'
 
-export type Failure = 'busy' | 'limit' | 'slow_down' | 'refused' | 'down' | 'offline'
+export type Failure = 'busy' | 'limit' | 'used' | 'slow_down' | 'refused' | 'down' | 'offline'
 
 export type Message = {
   id: string
@@ -20,12 +21,37 @@ export type Run = { chat: string; phase: 'asking' | 'waiting' | 'writing' }
 /** Why chats can't be saved: the browser has no room, or doesn't allow it. */
 type Unsaved = 'full' | 'blocked' | null
 
-type State = { chats: Chat[]; runs: Run[]; unsaved: Unsaved }
+type State = { chats: Chat[]; runs: Run[]; unsaved: Unsaved; /** Free messages left today. */ left: number }
 
 const PREFIX = 'chat:'
 const listeners = new Set<() => void>()
 const stops = new Map<string, AbortController>()
-let state: State = { chats: load(), runs: [], unsaved: canSave() ? null : 'blocked' }
+let state: State = { chats: load(), runs: [], unsaved: canSave() ? null : 'blocked', left: leftToday() }
+
+/** The browser counts its own free messages, so the server needs no name or number for it. */
+function leftToday() {
+  if (!config.free) return Infinity
+  try {
+    const { day, used } = JSON.parse(localStorage.getItem('free')!) as { day: string; used: number }
+    return day === new Date().toDateString() ? Math.max(0, config.free - used) : config.free
+  } catch {
+    return config.free
+  }
+}
+
+function spend(messages: number) {
+  if (!config.free) return
+  const left = Math.max(0, state.left - messages)
+  set({ left })
+  try {
+    localStorage.setItem('free', JSON.stringify({ day: new Date().toDateString(), used: config.free - left }))
+  } catch {}
+}
+
+// A page that stays open over midnight gets the new day's messages when it is looked at again.
+addEventListener('visibilitychange', () => {
+  if (canSave()) set({ left: leftToday() })
+})
 
 function canSave() {
   try {
@@ -66,6 +92,7 @@ function save(chat: Chat) {
 }
 
 addEventListener('storage', (event) => {
+  if (event.key === 'free') set({ left: leftToday() })
   if (event.key && !event.key.startsWith(PREFIX)) return
   // A chat that is being written here stays as it is here.
   const mine = state.chats.filter((c) => state.runs.some((r) => r.chat === c.id))
@@ -170,6 +197,15 @@ addEventListener('pagehide', () => {
   }
 })
 
+/** Adds chats from a file. One that is here already, and as new, stays as it is. */
+export function add(chats: Chat[]) {
+  const fresh = chats.filter((c) => c.at > (find(c.id)?.at ?? 0) && !stops.has(c.id))
+  set({ chats: [...fresh, ...state.chats.filter((c) => !fresh.some((f) => f.id === c.id))].sort((a, b) => b.at - a.at) })
+  fresh.forEach(save)
+}
+
+export const allChats = () => state.chats
+
 type Line = { text?: string; waiting?: true; error?: Failure; done?: { cut?: true; speed?: number } }
 
 async function* lines(body: ReadableStream<Uint8Array<ArrayBuffer>>): AsyncGenerator<Line> {
@@ -215,7 +251,7 @@ async function reply(chat: string) {
       for await (const line of lines(res.body)) {
         if (line.waiting) setPhase(chat, 'waiting')
         if (line.text) {
-          if (!text) setPhase(chat, 'writing')
+          if (!text) (setPhase(chat, 'writing'), spend(1))
           text += line.text
           frame ||= requestAnimationFrame(draw)
         }
@@ -232,6 +268,7 @@ async function reply(chat: string) {
 
   cancelAnimationFrame(frame)
   stops.delete(chat)
+  if (end === 'used') spend(Infinity)
   const mine = find(chat)
   const kept = mine && keep(mine, { ...mine.messages.at(-1)!, text, end, speed }, wasSaved)
   set({

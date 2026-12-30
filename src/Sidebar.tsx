@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
-import { Ellipsis, Monitor, Moon, PanelLeft, Pencil, Plus, Search, Sun, Trash2 } from 'lucide-react'
+import { Download, Ellipsis, FolderOpen, Monitor, Moon, PanelLeft, Pencil, Plus, Search, Sun, Trash2 } from 'lucide-react'
 import { DropdownMenu, ToggleGroup } from 'radix-ui'
+import { openFile, saveFile } from './file'
 import type { Theme } from './hooks'
 import { remove, rename, useStore, type Chat } from './store'
+import { feel } from './touch'
 import { Brand } from './ui/Brand'
 import { Button, Confirm, IconButton } from './ui/controls'
 
@@ -28,6 +30,8 @@ export function Sidebar({ open, theme, onPick, onHide, hide }: Props) {
   const start = useRef<HTMLButtonElement>(null)
   const [query, setQuery] = useState('')
   const [deleting, setDeleting] = useState<Chat[] | null>(null)
+  const file = useRef<HTMLInputElement>(null)
+  const [note, setNote] = useState('')
 
   const groups = useMemo(() => {
     const words = query.toLowerCase().trim()
@@ -65,7 +69,12 @@ export function Sidebar({ open, theme, onPick, onHide, hide }: Props) {
       )}
 
       <div className="rows">
-        {chats.length === 0 && <p className="none">Your chats will be here.</p>}
+        {chats.length === 0 && (
+          <div className="none">
+            <p>Your chats will be here.</p>
+            <Button onClick={() => file.current!.click()}>Open saved chats</Button>
+          </div>
+        )}
         {chats.length > 0 && groups.length === 0 && <p className="none">No chat has “{query.trim()}”.</p>}
         {groups.map(([name, list]) => (
           <section key={name}>
@@ -79,13 +88,46 @@ export function Sidebar({ open, theme, onPick, onHide, hide }: Props) {
         ))}
       </div>
 
-      {full && <p className="full">Delete some chats to make room.</p>}
+      {(note || full) && (
+        <p className="full" role="status">
+          {note || 'Delete some chats to make room.'}
+        </p>
+      )}
+      <input
+        ref={file}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        onChange={async (e) => {
+          const picked = e.currentTarget.files?.[0]
+          e.currentTarget.value = ''
+          if (picked) setNote((await openFile(picked)) ? '' : 'There are no chats in this file.')
+        }}
+      />
       <div className="list-foot">
         <ThemeSwitch theme={theme} />
         {chats.length > 0 && (
-          <IconButton label="Delete all chats" onClick={() => setDeleting(chats)}>
-            <Trash2 />
-          </IconButton>
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger className="btn btn-icon btn-ghost" aria-label="All chats">
+              <Ellipsis />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content className="menu" side="top" align="end" sideOffset={4} collisionPadding={8}>
+                <DropdownMenu.Item onSelect={saveFile}>
+                  <Download />
+                  Save chats to a file
+                </DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => file.current!.click()}>
+                  <FolderOpen />
+                  Open saved chats
+                </DropdownMenu.Item>
+                <DropdownMenu.Item className="danger" onSelect={() => setDeleting(chats)}>
+                  <Trash2 />
+                  Delete all chats
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
         )}
       </div>
 
@@ -183,7 +225,7 @@ const THEMES = [
 
 function ThemeSwitch({ theme: [theme, setTheme] }: { theme: ThemeChoice }) {
   return (
-    <ToggleGroup.Root type="single" className="themes" aria-label="Theme" value={theme} onValueChange={(value) => value && setTheme(value as Theme)}>
+    <ToggleGroup.Root type="single" className="themes" aria-label="Theme" value={theme} onValueChange={(value) => value && (feel('selection'), setTheme(value as Theme))}>
       {THEMES.map(([value, label, Icon]) => (
         <ToggleGroup.Item key={value} value={value} aria-label={label}>
           <Icon />

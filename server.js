@@ -19,6 +19,8 @@ export function settings(env = process.env) {
     name: env.MODEL_NAME || 'Qwen3.8 27B',
     system: env.SYSTEM_PROMPT || '',
     maxTokens: number(env.MAX_TOKENS, 4096),
+    /** For a public demo: the messages someone gets in a day before the page offers them their own copy. 0 is no limit. */
+    free: number(env.FREE_MESSAGES, 0),
     /** Messages one visitor may send in ten minutes, and replies the app writes at once. */
     perVisitor: number(env.VISITOR_LIMIT, 60),
     atOnce: number(env.REPLIES_AT_ONCE, 4),
@@ -78,6 +80,14 @@ async function* events(body) {
   }
 }
 
+/** An IPv6 connection has a whole /64 of addresses, so its first half is the visitor. */
+export function network(address) {
+  if (!address.includes(':') || address.includes('.')) return address
+  const [head, tail] = address.split('::').map((part) => part.split(':').filter(Boolean))
+  const zeros = tail ? Array(Math.max(0, 8 - head.length - tail.length)).fill('0') : []
+  return [...head, ...zeros, ...(tail ?? [])].slice(0, 4).join(':')
+}
+
 const sleep = (ms, signal) =>
   new Promise((resolve, reject) => {
     const timer = setTimeout(resolve, ms)
@@ -91,12 +101,16 @@ export function app(options = settings(), root = join(import.meta.dirname, 'dist
   const writing = []
   const half = Math.ceil(options.atOnce / 2)
 
+  // The page counts the free messages of its own browser. An address gets three times as many, since a home or an office
+  // shares one, and that holds however often someone empties their browser. All of this is in memory only.
+  const [most, within] = options.free ? [options.free * 3, 86_400_000] : [options.perVisitor, 600_000]
+
   /** Counts a visitor's message. False when they have sent too many. */
   function allowed(visitor, now = Date.now()) {
-    const recent = (visits.get(visitor) ?? []).filter((at) => at > now - 600_000)
-    if (recent.length >= options.perVisitor) return false
+    const recent = (visits.get(visitor) ?? []).filter((at) => at > now - within)
+    if (recent.length >= most) return false
     visits.set(visitor, [...recent, now])
-    if (visits.size > 5000) for (const [key, at] of visits) if (at.at(-1) < now - 600_000) visits.delete(key)
+    if (visits.size > 5000) for (const [key, at] of visits) if (at.at(-1) < now - within) visits.delete(key)
     return true
   }
 
@@ -107,7 +121,12 @@ export function app(options = settings(), root = join(import.meta.dirname, 'dist
       const res = await fetch(`${options.url}/chat/completions`, {
         method: 'POST',
         signal,
-        headers: { 'content-type': 'application/json', ...(options.key && { authorization: `Bearer ${options.key}` }) },
+        headers: {
+          'content-type': 'application/json',
+          // B3IQ keeps no prompts unless its owner turns that on. This keeps this app's out of the log even then.
+          'x-b3os-capture-content': 'off',
+          ...(options.key && { authorization: `Bearer ${options.key}` }),
+        },
         body: JSON.stringify({
           model: options.model,
           messages,
@@ -141,8 +160,8 @@ export function app(options = settings(), root = join(import.meta.dirname, 'dist
       messages = conversation(JSON.parse(body), options.system)
     } catch {}
     if (!messages) return send(res, 400, { error: 'refused' })
-    const visitor = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress).split(',')[0].trim()
-    if (!allowed(visitor)) return send(res, 429, { error: 'slow_down' })
+    const visitor = network(String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress).split(',')[0].trim())
+    if (!allowed(visitor)) return send(res, 429, { error: options.free ? 'used' : 'slow_down' })
 
     const gone = new AbortController()
     res.on('close', () => gone.abort())
@@ -189,7 +208,8 @@ export function app(options = settings(), root = join(import.meta.dirname, 'dist
       line({ done: { cut: finish === 'length' || undefined, tokens, speed } })
     } catch (error) {
       if (gone.signal.aborted) return
-      console.error(error)
+      // Never the message of the error: it can quote what someone wrote.
+      console.error('reply failed:', error.name, error.cause?.code ?? '')
       line({ error: 'down' })
     } finally {
       if (counted) writing.splice(writing.indexOf(visitor), 1)
@@ -242,7 +262,7 @@ const POLICY = [
 ].join('; ')
 
 /** Every file in dist/, read once and compressed once. */
-function pages(root, { model, name }) {
+function pages(root, { model, name, free }) {
   const files = new Map()
   for (const entry of readdirSync(root, { recursive: true })) {
     const full = join(root, entry)
@@ -251,7 +271,7 @@ function pages(root, { model, name }) {
     const type = TYPES[extname(path)] ?? 'application/octet-stream'
     let data = readFileSync(full)
     if (path === '/index.html') {
-      const config = JSON.stringify({ model, name }).replaceAll('<', '\\u003c')
+      const config = JSON.stringify({ model, name, free }).replaceAll('<', '\\u003c')
       data = Buffer.from(data.toString().replace(/(<script id="config"[^>]*>)[^<]*/, (_, tag) => tag + config))
     }
     const text = /text|svg/.test(type)

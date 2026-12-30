@@ -36,6 +36,9 @@
 
 .deploy svg {
   margin-right: -3px;
+}
+
+.btn-pale.deploy svg {
   color: var(--quiet);
 }
 
@@ -143,6 +146,54 @@
   }
 }
 
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: calc(100% - 32px);
+  max-width: var(--column);
+  margin-top: 44px;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 3px 9px;
+  align-content: start;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  border-radius: 14px;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: start;
+  text-decoration: none;
+  transition: background-color 0.15s;
+}
+
+.fact svg {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+
+.fact strong {
+  color: var(--ink);
+  font: 600 14px/18px var(--display);
+}
+
+.fact span {
+  grid-column: 2;
+  text-wrap: pretty;
+}
+
+@media (hover: hover) {
+  .fact:hover {
+    background: var(--hover);
+  }
+}
+
 /* The message box. */
 .composer {
   flex: none;
@@ -229,6 +280,62 @@
 
 .count + .btn {
   margin-left: 0;
+}
+
+/* In the message box's place when the free messages are gone. */
+.used {
+  flex: none;
+  width: calc(100% - 32px);
+  max-width: var(--column);
+  padding: 22px 24px 18px;
+  border-radius: 24px;
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  view-transition-name: composer;
+  animation: rise 0.4s var(--ease) both;
+}
+
+.used:focus {
+  outline: none;
+}
+
+.used h2 {
+  color: var(--ink);
+  font: 600 18px/1.35 var(--display);
+  letter-spacing: -0.01em;
+}
+
+.used p {
+  margin-top: 6px;
+  color: var(--quiet);
+  font-size: 15px;
+  line-height: 22px;
+  text-wrap: pretty;
+}
+
+.used-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.used .used-foot {
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.fine-link {
+  text-decoration: underline var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.fine-link svg {
+  width: 12px;
+  height: 12px;
+  margin-right: 5px;
+  vertical-align: -1px;
 }
 
 .fine {
@@ -690,12 +797,33 @@
     flex-grow: 1;
   }
 
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin-top: 20px;
+  }
+
+  .fact {
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+
   .stage[data-new='true'] .starters {
     order: 2;
   }
 
-  .stage[data-new='true'] .composer {
+  .stage[data-new='true'] :is(.composer, .used) {
     order: 3;
+  }
+
+  .used {
+    width: calc(100% - 24px);
+    padding: 20px 18px 16px;
+  }
+
+  .used-actions .btn {
+    flex: 1 1 auto;
+    height: 44px;
   }
 
   .stage[data-new='true'] .fine {
@@ -758,6 +886,12 @@
 /* A window this low has room for the message box only. */
 @media (max-height: 420px) {
   .headline {
+    display: none;
+  }
+}
+
+@media (max-height: 640px) {
+  .facts {
     display: none;
   }
 }

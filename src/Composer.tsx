@@ -3,7 +3,8 @@ import { ArrowUp, Check, Copy, Info, Square } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { config, MAX_MESSAGE } from './config'
 import { useCopy } from './hooks'
-import { stop } from './store'
+import { stop, useStore } from './store'
+import { feel } from './touch'
 import { IconButton } from './ui/controls'
 
 /** A press on a button leaves the cursor, and a phone's keyboard, in the message box. */
@@ -21,6 +22,7 @@ export function Composer({ field, chat, busy, onSend }: { field: RefObject<HTMLT
   const box = useRef<HTMLFormElement>(null)
   const [text, setText] = useState(() => drafts.get(chat) ?? '')
   const over = text.length - MAX_MESSAGE
+  const left = useStore((s) => s.left)
   const ready = Boolean(text.trim()) && over <= 0 && !busy
 
   const write = (value: string) => {
@@ -65,13 +67,14 @@ export function Composer({ field, chat, busy, onSend }: { field: RefObject<HTMLT
       />
       <div className="composer-row">
         <About over={box} />
+        {over <= -1000 && left <= 5 && <span className="count">{left === 1 ? 'Last free message today' : `${left} free messages left today`}</span>}
         {over > -1000 && (
           <span className="count" data-over={over > 0} role="status">
             {over > 0 ? `${over.toLocaleString('en-US')} characters too long` : `${(-over).toLocaleString('en-US')} left`}
           </span>
         )}
         {busy ? (
-          <IconButton label="Stop" tone="pale" className="send" onPointerDown={keepFocus} onClick={() => (stop(chat!), focusField(field.current))}>
+          <IconButton label="Stop" tone="pale" className="send" onPointerDown={keepFocus} onClick={() => (feel('light'), stop(chat!), focusField(field.current))}>
             <Square className="filled" />
           </IconButton>
         ) : (

@@ -684,6 +684,21 @@ export const useChatStore = createPersistStore(
         // remove error messages if any
         const messages = session.messages;
 
+        // Without a model-written title, a chat is named after its first question, so the list can tell chats apart.
+        const firstQuestion = messages.find((m) => m.role === "user");
+        if (
+          !config.enableAutoGenerateTitle &&
+          session.topic === DEFAULT_TOPIC &&
+          firstQuestion
+        ) {
+          const text = getMessageTextContent(firstQuestion).trim();
+          if (text) {
+            get().updateTargetSession(session, (session) => {
+              session.topic = text.length > 40 ? text.slice(0, 40) + "…" : text;
+            });
+          }
+        }
+
         // should summarize topic after chating more than 50 words
         const SUMMARIZE_MIN_LEN = 50;
         if (

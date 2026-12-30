@@ -928,5 +928,3 @@ export const internalAllowedWebDavEndpoints = [
 ];
 
 
-export const SAAS_CHAT_URL = "https://nextchat.club";
-export const SAAS_CHAT_UTM_URL = "https://nextchat.club?utm=github";

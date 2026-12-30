@@ -31,6 +31,7 @@ services:
       CUSTOM_MODELS: -all,+b3iq/qwen3.8-27b-abliterated
       HIDE_USER_API_KEY: "1"
       DISABLE_FAST_LINK: "1"
+      B3IQ_THINKING: "off"
     ports:
       # Anyone with the link can chat, on the deploying organization's tokens. Use public to let anyone in: that
       # needs credit on your account.

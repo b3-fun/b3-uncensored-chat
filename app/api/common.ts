@@ -149,6 +149,18 @@ export async function requestOpenai(req: NextRequest) {
     }
   }
 
+  if (
+    serverConfig.thinkingOff &&
+    path.endsWith("chat/completions") &&
+    req.body
+  ) {
+    fetchOptions.body = withThinkingOff(
+      typeof fetchOptions.body === "string"
+        ? fetchOptions.body
+        : await req.text(),
+    );
+  }
+
   try {
     const res = await fetch(fetchUrl, fetchOptions);
 
@@ -189,4 +201,15 @@ export async function requestOpenai(req: NextRequest) {
   } finally {
     clearTimeout(timeoutId);
   }
+}
+
+// B3IQ_THINKING=off asks the model to answer without thinking first. A model whose serving path drops the flag still
+// thinks, and the chat shows that thinking in a quote.
+function withThinkingOff(body: string) {
+  const json = JSON.parse(body);
+  json.chat_template_kwargs = {
+    ...json.chat_template_kwargs,
+    enable_thinking: false,
+  };
+  return JSON.stringify(json);
 }

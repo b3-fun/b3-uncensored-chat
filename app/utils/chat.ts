@@ -172,6 +172,12 @@ export function removeImage(imageUrl: string) {
   });
 }
 
+// Every line of thinking starts with "> ": a line without it, such as a numbered list item, ends the quote and shows
+// the rest of the thinking as answer text.
+function quoteThinking(text: string) {
+  return text.replaceAll("\n", "\n> ");
+}
+
 export function stream(
   chatPath: string,
   requestPayload: any,
@@ -627,15 +633,9 @@ export function streamWithThink(
               if (remainText.length > 0) {
                 remainText += "\n";
               }
-              remainText += "> " + chunk.content;
+              remainText += "> " + quoteThinking(chunk.content);
             } else {
-              // Handle newlines in thinking content
-              if (chunk.content.includes("\n\n")) {
-                const lines = chunk.content.split("\n\n");
-                remainText += lines.join("\n\n> ");
-              } else {
-                remainText += chunk.content;
-              }
+              remainText += quoteThinking(chunk.content);
             }
           } else {
             // If in normal mode

@@ -1,0 +1,78 @@
+/* B3IQ's colours, type and buttons. Change these to make the app your own. */
+:root {
+  --page: #fafafa;
+  --side: #f4f4f5;
+  --card: #ffffff;
+  --sunk: #f1f1f3;
+  --hover: rgb(24 24 27 / 0.045);
+  --chosen: rgb(24 24 27 / 0.08);
+  --line: rgb(24 24 27 / 0.09);
+  --line-strong: rgb(24 24 27 / 0.15);
+  --ink: #18181b;
+  --text: #2e2e33;
+  --quiet: #66666f;
+  --blue: #306aff;
+  --blue-ink: #1f57ea;
+  --mine: #e6edff;
+  --mine-ink: #17357f;
+  --red-ink: #bd1530;
+  --veil: rgb(24 24 27 / 0.32);
+  --dots: rgb(24 24 27 / 0.16);
+  --card-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(10 10 11 / 0.05), 0 12px 28px -12px rgb(10 10 11 / 0.14);
+  --float-shadow: 0 0 0 1px var(--line), 0 4px 12px rgb(10 10 11 / 0.06), 0 20px 40px -12px rgb(10 10 11 / 0.2);
+
+  /* A button is a colour, a sheen from above, a lit edge and a soft shadow. */
+  --sheen: linear-gradient(rgb(255 255 255 / 0.1), rgb(255 255 255 / 0) 32%, rgb(0 0 20 / 0) 55%, rgb(0 0 20 / 0.12));
+  --drop: 0 1px 2px rgb(10 10 11 / 0.09), 0 3px 5px -1px rgb(10 10 11 / 0.07);
+  --press: inset 0 2px 4px rgb(10 10 11 / 0.16);
+  --pale: #f8f8f9;
+  --pale-hover: #f0f0f2;
+  --pale-ink: #3f3f46;
+  --pale-sheen: linear-gradient(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0) 65%, rgb(10 10 11 / 0.02));
+  --pale-edge: 0 0 0 1px rgb(10 10 11 / 0.1), inset 0 1px 0 #ffffff, inset 0 -1px 0 rgb(255 255 255 / 0.7);
+  --blue-hover: #1f5cf5;
+  --blue-edge: 0 0 0 1px rgb(48 106 255 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.36), inset 0 0 0 1px rgb(255 255 255 / 0.16);
+  --red: #dc1c39;
+  --red-hover: #c4112f;
+  --red-edge: 0 0 0 1px rgb(220 28 57 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.32), inset 0 0 0 1px rgb(255 255 255 / 0.14);
+
+  --display: 'Manrope Variable', system-ui, sans-serif;
+  --body: 'Geist Variable', system-ui, sans-serif;
+  --mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --glide: cubic-bezier(0.32, 0.72, 0, 1);
+  --column: 736px;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #0c0c0e;
+  --side: #121215;
+  --card: #18181b;
+  --sunk: #1c1c20;
+  --hover: rgb(255 255 255 / 0.055);
+  --chosen: rgb(255 255 255 / 0.1);
+  --line: rgb(255 255 255 / 0.1);
+  --line-strong: rgb(255 255 255 / 0.18);
+  --ink: #fafafa;
+  --text: #dedee3;
+  --quiet: #a1a1aa;
+  --blue-ink: #8fb0ff;
+  --mine: #18244a;
+  --mine-ink: #cddbff;
+  --red-ink: #ff8093;
+  --veil: rgb(0 0 0 / 0.6);
+  --dots: rgb(255 255 255 / 0.17);
+  --card-shadow: 0 0 0 1px var(--line), 0 12px 28px -12px rgb(0 0 0 / 0.7);
+  --float-shadow: 0 0 0 1px var(--line), 0 20px 40px -12px rgb(0 0 0 / 0.8);
+
+  --drop: 0 1px 2px rgb(0 0 0 / 0.36), 0 3px 6px -1px rgb(0 0 0 / 0.24);
+  --press: inset 0 2px 4px rgb(0 0 0 / 0.3);
+  --pale: #2b2c30;
+  --pale-hover: #34353a;
+  --pale-ink: #f2f2f4;
+  --pale-sheen: linear-gradient(rgb(255 255 255 / 0.06), rgb(255 255 255 / 0) 45%, rgb(0 0 0 / 0.12));
+  --pale-edge: 0 0 0 1px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  --blue-edge: 0 0 0 1px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.34), inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  --red-edge: 0 0 0 1px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.3), inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}

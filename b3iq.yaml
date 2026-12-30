@@ -33,9 +33,9 @@ services:
       DISABLE_FAST_LINK: "1"
       B3IQ_THINKING: "off"
     ports:
-      # Anyone with the link can chat, on the deploying organization's tokens. Use public to let anyone in: that
-      # needs credit on your account.
-      - { port: 3000, access: link }
+      # Anyone can open it and chat, on the deploying organization's tokens, up to the spend cap below. A public
+      # address needs credit on your account; use access: link to share it only by link.
+      - { port: 3000, access: public }
     readiness:
       http: { port: 3000, path: / }
       timeout_s: 120

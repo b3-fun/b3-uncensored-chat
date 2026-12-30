@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type PointerEvent, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { ArrowUp, Check, Copy, Info, Square } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { config, MAX_MESSAGE } from './config'
@@ -9,10 +9,16 @@ import { IconButton } from './ui/controls'
 /** A press on a button leaves the cursor, and a phone's keyboard, in the message box. */
 const keepFocus = (e: PointerEvent) => e.preventDefault()
 
+/** Puts the cursor in the message box, except where that would open a phone's keyboard. */
+export const focusField = (field: HTMLTextAreaElement | null) => {
+  if (matchMedia('(pointer: fine)').matches) field?.focus()
+}
+
 /** What was typed and not sent yet, for each chat, until the page closes. */
 const drafts = new Map<string | null, string>()
 
 export function Composer({ field, chat, busy, onSend }: { field: RefObject<HTMLTextAreaElement | null>; chat: string | null; busy: boolean; onSend: (text: string) => void }) {
+  const box = useRef<HTMLFormElement>(null)
   const [text, setText] = useState(() => drafts.get(chat) ?? '')
   const over = text.length - MAX_MESSAGE
   const ready = Boolean(text.trim()) && over <= 0 && !busy
@@ -35,6 +41,7 @@ export function Composer({ field, chat, busy, onSend }: { field: RefObject<HTMLT
 
   return (
     <form
+      ref={box}
       className="composer"
       onSubmit={(e) => (e.preventDefault(), send())}
       onPointerDown={(e) => {
@@ -57,14 +64,14 @@ export function Composer({ field, chat, busy, onSend }: { field: RefObject<HTMLT
         }}
       />
       <div className="composer-row">
-        <About />
+        <About over={box} />
         {over > -1000 && (
           <span className="count" data-over={over > 0} role="status">
             {over > 0 ? `${over.toLocaleString('en-US')} characters too long` : `${(-over).toLocaleString('en-US')} left`}
           </span>
         )}
         {busy ? (
-          <IconButton label="Stop" tone="pale" className="send" onPointerDown={keepFocus} onClick={() => stop(chat!)}>
+          <IconButton label="Stop" tone="pale" className="send" onPointerDown={keepFocus} onClick={() => (stop(chat!), focusField(field.current))}>
             <Square className="filled" />
           </IconButton>
         ) : (
@@ -77,8 +84,8 @@ export function Composer({ field, chat, busy, onSend }: { field: RefObject<HTMLT
   )
 }
 
-/** The model's name. Opens what it is. */
-function About() {
+/** The model's name. Opens what it is, over the message box. */
+function About({ over }: { over: RefObject<HTMLFormElement | null> }) {
   const [copied, copy] = useCopy()
   return (
     <Popover.Root>
@@ -86,8 +93,9 @@ function About() {
         {config.name}
         <Info aria-hidden="true" />
       </Popover.Trigger>
+      <Popover.Anchor virtualRef={over as RefObject<HTMLFormElement>} />
       <Popover.Portal>
-        <Popover.Content className="popover" side="top" align="start" sideOffset={10} collisionPadding={12}>
+        <Popover.Content className="popover" side="top" align="start" sideOffset={8} collisionPadding={12}>
           <h3>{config.name}, abliterated</h3>
           <p>Its refusals were edited out of the weights, so it rarely says no. It still makes things up. Check what matters.</p>
           <button type="button" className="model-id" onClick={() => copy(config.model)} aria-label={`Copy ${config.model}`}>

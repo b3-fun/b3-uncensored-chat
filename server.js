@@ -87,7 +87,9 @@ const sleep = (ms, signal) =>
 export function app(options = settings(), root = join(import.meta.dirname, 'dist')) {
   const files = pages(root, options)
   const visits = new Map()
-  let writing = 0
+  /** The visitor of each reply that is being written. One visitor gets half the places at most. */
+  const writing = []
+  const half = Math.ceil(options.atOnce / 2)
 
   /** Counts a visitor's message. False when they have sent too many. */
   function allowed(visitor, now = Date.now()) {
@@ -153,12 +155,12 @@ export function app(options = settings(), root = join(import.meta.dirname, 'dist
     const until = Date.now() + options.patienceMs
     let counted = false
     try {
-      while (writing >= options.atOnce) {
+      while (writing.length >= options.atOnce || writing.filter((v) => v === visitor).length >= half) {
         if (Date.now() > until) return void line({ error: 'busy' })
         waiting()
         await sleep(150, gone.signal)
       }
-      writing++
+      writing.push(visitor)
       counted = true
 
       const { stream, error } = await ask(messages, gone.signal, waiting)
@@ -190,15 +192,20 @@ export function app(options = settings(), root = join(import.meta.dirname, 'dist
       console.error(error)
       line({ error: 'down' })
     } finally {
-      if (counted) writing--
+      if (counted) writing.splice(writing.indexOf(visitor), 1)
       res.end()
     }
   }
 
   return createServer((req, res) => {
-    const path = new URL(req.url, 'http://app').pathname
+    const path = req.url.split('?', 1)[0]
     if (path === '/healthz') return send(res, 200, { ok: true })
-    if (path === '/api/chat') return req.method === 'POST' ? chat(req, res).catch(() => res.destroy()) : send(res, 405, { error: 'refused' })
+    if (path === '/api/chat') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'refused' })
+      // Only this app's own page may ask: another site could spend your tokens from its visitors' browsers.
+      if (!['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site'])) return send(res, 403, { error: 'refused' })
+      return chat(req, res).catch(() => res.destroy())
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'refused' })
     const file = files.get(path === '/' ? '/index.html' : path)
     if (!file) return send(res, 404, { error: 'not_found' })

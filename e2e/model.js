@@ -22,7 +22,7 @@ export const model = createServer(async (req, res) => {
   const event = (value) => res.write(`data: ${JSON.stringify(value)}\n\n`)
   const answer = ANSWERS[Object.keys(ANSWERS).find((k) => last.includes(k))] ?? `You said: ${last}\n\n1. One\n2. Two`
   const words = last.includes('slow') ? Array.from({ length: 400 }, (_, i) => `word${i} `) : answer.split(/(?<=\s)/)
-  await sleep(last.includes('slow') ? 300 : 20)
+  await sleep(last.includes('quiet') ? 4000 : 20)
   for (const content of words) {
     if (res.destroyed) return
     event({ choices: [{ delta: { content }, finish_reason: null }] })

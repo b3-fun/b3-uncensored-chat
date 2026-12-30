@@ -1,13 +1,19 @@
-import { config, STARTERS } from './config'
+import { config, SITE, STARTERS } from './config'
 import { Redaction } from './ui/Redaction'
 
 export function Headline() {
   return (
     <section className="headline">
-      <h2>
+      <h1>
         <span>Ask what other chats</span> <Redaction>won’t answer</Redaction>
-      </h2>
-      <p>{config.name} with its refusals removed, running on B3IQ.</p>
+      </h1>
+      <p>
+        {config.name} with its refusals removed, running on{' '}
+        <a href={SITE} target="_blank" rel="noreferrer">
+          B3IQ
+        </a>
+        .
+      </p>
     </section>
   )
 }

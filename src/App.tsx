@@ -1,28 +1,35 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUpRight, PanelLeft, SquarePen } from 'lucide-react'
+import { PanelLeft, SquarePen } from 'lucide-react'
 import { Dialog, Tooltip } from 'radix-ui'
-import { REPO } from './config'
-import { Composer } from './Composer'
+import { Composer, focusField } from './Composer'
 import { Conversation } from './Conversation'
 import { useOpenChat, usePhone, useTheme } from './hooks'
 import { Sidebar } from './Sidebar'
 import { Headline, Starters } from './Start'
 import { ask, useStore } from './store'
+import { Brand } from './ui/Brand'
 import { IconButton } from './ui/controls'
+import { Deploy } from './ui/Deploy'
+
+const UNSAVED = {
+  full: 'No room left in this browser, so new chats are gone when you close the page.',
+  blocked: 'This browser doesn’t allow saving, so chats are gone when you close the page.',
+}
 
 export function App() {
   const phone = usePhone()
   const [open, go] = useOpenChat()
   const chat = useStore((s) => s.chats.find((c) => c.id === open))
   const run = useStore((s) => s.runs.find((r) => r.chat === open))
-  const [list, setList] = useState(() => matchMedia('(min-width: 1024px)').matches)
+  const saved = useStore((s) => s.chats.length > 0)
+  const unsaved = useStore((s) => s.unsaved)
+  // The list opens by itself only when there is something in it.
+  const [list, setList] = useState(() => saved && matchMedia('(min-width: 1024px)').matches)
   const [drawer, setDrawer] = useState(false)
   const theme = useTheme()
   const field = useRef<HTMLTextAreaElement>(null)
-  const focus = useCallback(() => {
-    if (matchMedia('(pointer: fine)').matches) field.current?.focus()
-  }, [])
+  const focus = useCallback(() => focusField(field.current), [])
 
   // An address of a chat that isn't in this browser opens a new one.
   useEffect(() => {
@@ -33,7 +40,9 @@ export function App() {
   }, [chat?.title])
   useEffect(focus, [open, focus])
 
+  const picked = useRef(false)
   const pick = (id: string | null) => {
+    picked.current = true
     go(id)
     setDrawer(false)
     focus()
@@ -45,22 +54,42 @@ export function App() {
     else document.startViewTransition(() => flushSync(start))
   }
 
-  const showList = phone ? () => setDrawer(true) : () => setList(true)
+  const show = useRef<HTMLButtonElement>(null)
+  const hide = useRef<HTMLButtonElement>(null)
+  // One of the two buttons goes away when it is pressed. The keyboard's focus moves to the other.
+  const toggle = (e: MouseEvent, shown: boolean) => {
+    flushSync(() => (phone ? setDrawer(shown) : setList(shown)))
+    if (e.detail > 0) focus()
+    else if (!phone) (shown ? hide : show).current?.focus()
+  }
   return (
     <Tooltip.Provider delayDuration={400} skipDelayDuration={200}>
       <div className="app">
         {!phone && (
           <aside className="side" data-open={list} inert={!list}>
-            <Sidebar open={chat?.id} theme={theme} onPick={pick} onHide={() => setList(false)} />
+            <Sidebar open={chat?.id} theme={theme} onPick={pick} onHide={(e) => toggle(e, false)} hide={hide} />
           </aside>
         )}
         {phone && (
           <Dialog.Root open={drawer} onOpenChange={setDrawer}>
             <Dialog.Portal>
               <Dialog.Overlay className="veil" />
-              <Dialog.Content className="drawer" aria-describedby={undefined} onOpenAutoFocus={(e) => e.preventDefault()}>
+              <Dialog.Content
+                className="drawer"
+                aria-describedby={undefined}
+                onOpenAutoFocus={(e) => {
+                  e.preventDefault()
+                  picked.current = false
+                  ;(e.currentTarget as HTMLElement).focus()
+                }}
+                onCloseAutoFocus={(e) => {
+                  e.preventDefault()
+                  if (picked.current) focus()
+                  else show.current?.focus()
+                }}
+              >
                 <Dialog.Title className="hidden">Chats</Dialog.Title>
-                <Sidebar open={chat?.id} theme={theme} onPick={pick} onHide={() => setDrawer(false)} />
+                <Sidebar open={chat?.id} theme={theme} onPick={pick} onHide={(e) => toggle(e, false)} hide={hide} />
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
@@ -69,28 +98,31 @@ export function App() {
         <main className="stage" data-new={!chat}>
           <header className="bar">
             {(phone || !list) && (
-              <IconButton label="Show chats" onClick={showList}>
+              <IconButton label="Show chats" ref={show} onClick={(e) => toggle(e, true)}>
                 <PanelLeft />
               </IconButton>
             )}
-            <h1 className="bar-title" dir="auto">
-              {chat?.title}
-            </h1>
+            {chat ? (
+              <h1 className="bar-title" dir="auto">
+                {chat.title}
+              </h1>
+            ) : (
+              <div className="bar-title">{(phone || !list) && <Brand />}</div>
+            )}
             {(phone || !list) && chat && (
               <IconButton label="New chat" onClick={() => pick(null)}>
                 <SquarePen />
               </IconButton>
             )}
-            <a className="btn btn-pale deploy" href={REPO} target="_blank" rel="noreferrer">
-              Deploy your own
-              <ArrowUpRight />
-            </a>
+            <Deploy />
           </header>
 
           {chat ? <Conversation key={chat.id} chat={chat} run={run} /> : <Headline />}
-          <Composer key={chat?.id ?? 'new'} field={field} chat={chat?.id ?? null} busy={Boolean(run)} onSend={send} />
+          <Composer key={`box ${chat?.id}`} field={field} chat={chat?.id ?? null} busy={Boolean(run)} onSend={send} />
           {!chat && <Starters onPick={send} />}
-          <p className="fine">Can be wrong or offensive. Saved only in this browser.</p>
+          <p className="fine">
+            Can be wrong or offensive. {unsaved ? <strong role="alert">{UNSAVED[unsaved]}</strong> : 'Saved only in this browser.'}
+          </p>
         </main>
       </div>
     </Tooltip.Provider>

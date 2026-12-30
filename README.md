@@ -19,7 +19,7 @@ You get an address that only people with your link can open. There is no API key
 | The model | `MODEL` and `MODEL_NAME`, and its id under `infer.models` and `uses` |
 | How it answers | `SYSTEM_PROMPT` |
 
-[`server.js`](server.js) also reads `MAX_TOKENS` (the longest reply, 4,096), `VISITOR_LIMIT` (messages from one visitor in ten minutes, 60) and `REPLIES_AT_ONCE` (4).
+[`server.js`](server.js) also reads `MAX_TOKENS` (the longest reply, 4,096), `VISITOR_LIMIT` (messages from one visitor in ten minutes, 60) and `REPLIES_AT_ONCE` (4, of which one visitor gets at most half).
 
 ## The model
 

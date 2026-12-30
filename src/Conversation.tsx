@@ -4,6 +4,8 @@ import { MAX_MESSAGE } from './config'
 import { useCopy } from './hooks'
 import { ask, askAgain, type Chat, type Message, type Run } from './store'
 import { Button, IconButton } from './ui/controls'
+import { Deploy } from './ui/Deploy'
+import { Fallback } from './ui/Fallback'
 import { RedactedLine } from './ui/Redaction'
 
 const markdown = () => import('./Markdown')
@@ -46,12 +48,23 @@ export function Conversation({ chat, run }: { chat: Chat; run?: Run }) {
   // A new question is always in view.
   const asked = chat.messages.filter((m) => m.role === 'user').at(-1)?.id
   const writing = Boolean(run)
+  const end = chat.messages.at(-1)!
+  // For a screen reader: a reply is read out when it was written while the chat was open.
+  const wrote = useRef(false)
+  wrote.current ||= writing
   useLayoutEffect(() => {
     if (!writing) return
     follow.current = 'question'
     scroller.current!.scrollTop = scroller.current!.scrollHeight
     placed.current = scroller.current!.scrollTop
   }, [asked, writing])
+  const toEnd = () => {
+    const el = scroller.current!
+    // A reply that grows would stop a smooth scroll on its way.
+    const jump = writing || matchMedia('(prefers-reduced-motion: reduce)').matches
+    follow.current = 'end'
+    el.scrollTo({ top: el.scrollHeight, behavior: jump ? 'instant' : 'smooth' })
+  }
 
   return (
     <>
@@ -74,10 +87,19 @@ export function Conversation({ chat, run }: { chat: Chat; run?: Run }) {
               <Reply key={m.id} chat={chat.id} message={m} last={last} phase={last ? run?.phase : undefined} still={Boolean(run)} />
             )
           })}
+          {!run && end.role === 'user' && (
+            <p className="end">
+              This question has no reply.
+              <TryAgain chat={chat.id} message={end.id} />
+            </p>
+          )}
         </div>
       </div>
+      <p className="hidden" role="status">
+        {run ? (run.phase === 'waiting' ? 'Waiting for a free place' : 'Writing a reply') : wrote.current && end.text}
+      </p>
       <div className="to-end" data-shown={away} inert={!away}>
-        <IconButton label="Go to the end" tone="pale" onClick={() => scroller.current!.scrollTo({ top: scroller.current!.scrollHeight, behavior: 'smooth' })}>
+        <IconButton label="Go to the end" tone="pale" onClick={toEnd}>
           <ArrowDown />
         </IconButton>
       </div>
@@ -142,6 +164,7 @@ function Edit({ chat, message, onClose }: { chat: string; message: Message; onCl
 
 const ENDS: Record<NonNullable<Message['end']>, string> = {
   stopped: 'You stopped this reply.',
+  left: 'The page was closed before this reply was done.',
   cut: 'This reply reached its longest length.',
   busy: 'The model is busy. Try again in a moment.',
   limit: 'This chat has used its budget for the month.',
@@ -153,31 +176,29 @@ const ENDS: Record<NonNullable<Message['end']>, string> = {
 
 const Reply = memo(function Reply({ chat, message, last, phase, still }: { chat: string; message: Message; last: boolean; phase?: Run['phase']; still: boolean }) {
   const { text, end, speed } = message
-  const failed = end && end !== 'stopped' && end !== 'cut'
+  const failed = end && !['stopped', 'left', 'cut'].includes(end)
   return (
     <article className="reply" aria-label="Reply" aria-busy={Boolean(phase)}>
       {text && (
         <div className="prose" data-live={Boolean(phase)} dir="auto">
-          <Suspense fallback={<p className="plain">{text}</p>}>
-            <Markdown text={text} />
-          </Suspense>
+          <Fallback plain={<p className="plain">{text}</p>}>
+            <Suspense fallback={<p className="plain">{text}</p>}>
+              <Markdown text={text} />
+            </Suspense>
+          </Fallback>
         </div>
       )}
       {phase && !text && (
-        <p className="wait" role="status">
+        <p className="wait">
           <RedactedLine />
-          <span>{phase === 'waiting' ? 'Waiting for a free place' : <span className="hidden">Writing a reply</span>}</span>
+          {phase === 'waiting' && 'Waiting for a free place'}
         </p>
       )}
       {!phase && end && (
-        <p className="end" data-failed={Boolean(failed)} role={failed ? 'alert' : undefined}>
+        <p className="end" data-failed={Boolean(failed) && end !== 'limit'} role={failed ? 'alert' : undefined}>
           {ENDS[end]}
-          {last && failed && end !== 'limit' && (
-            <Button onClick={() => askAgain(chat, message.id)}>
-              <RotateCcw />
-              Try again
-            </Button>
-          )}
+          {last && (failed || !text) && end !== 'limit' && <TryAgain chat={chat} message={message.id} />}
+          {last && end === 'limit' && <Deploy />}
           {last && end === 'cut' && <Button onClick={() => ask(chat, 'Go on')}>Go on</Button>}
         </p>
       )}
@@ -195,6 +216,15 @@ const Reply = memo(function Reply({ chat, message, last, phase, still }: { chat:
     </article>
   )
 })
+
+function TryAgain({ chat, message }: { chat: string; message: string }) {
+  return (
+    <Button onClick={() => askAgain(chat, message)}>
+      <RotateCcw />
+      Try again
+    </Button>
+  )
+}
 
 function CopyText({ text }: { text: string }) {
   const [copied, copy] = useCopy()

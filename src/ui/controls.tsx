@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react'
+import type { ComponentProps, ReactNode, RefObject } from 'react'
 import { AlertDialog, Tooltip } from 'radix-ui'
 
 type Tone = 'blue' | 'pale' | 'red' | 'ghost'
@@ -29,13 +29,15 @@ export function Tip({ label, children }: { label: ReactNode; children: ReactNode
   )
 }
 
-/** The one dialog that asks before something is deleted. */
-export function Confirm({ title, body, action, onConfirm, onClose }: { title: string; body: string; action: string; onConfirm: () => void; onClose: () => void }) {
+type ConfirmProps = { title: string; body: string; action: string; onConfirm: () => void; onClose: () => void; back: RefObject<HTMLElement | null> }
+
+/** The one dialog that asks before something is deleted. Afterwards the focus goes to `back`. */
+export function Confirm({ title, body, action, onConfirm, onClose, back }: ConfirmProps) {
   return (
     <AlertDialog.Root open onOpenChange={(open) => !open && onClose()}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="veil" />
-        <AlertDialog.Content className="dialog">
+        <AlertDialog.Content className="dialog" onCloseAutoFocus={(e) => (e.preventDefault(), back.current?.focus())}>
           <AlertDialog.Title className="dialog-title">{title}</AlertDialog.Title>
           <AlertDialog.Description className="dialog-body">{body}</AlertDialog.Description>
           <div className="dialog-actions">

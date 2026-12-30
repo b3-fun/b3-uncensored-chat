@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -106,6 +106,30 @@ test('writes only a few replies at once', async () => {
   const [one, two] = await Promise.all([lines(question), new Promise((r) => setTimeout(r, 60)).then(() => lines(question))])
   assert.equal(one[0].text, 'One')
   assert.deepEqual(two.slice(0, 2), [{ waiting: true }, { text: 'Two' }])
+})
+
+test('leaves places for other visitors', async () => {
+  const { send } = await start({ REPLIES_AT_ONCE: '4' })
+  const from = (ip) => send(question, { headers: { 'x-forwarded-for': ip } })
+  const open = []
+  answers = Array(3).fill((res) => (open.push(res), res.writeHead(200), res.write('data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n')))
+  const first = async (res) => JSON.parse(new TextDecoder().decode((await (await res).body.getReader().read()).value).split('\n')[0])
+  assert.deepEqual(await Promise.all([first(from('1.1.1.1')), first(from('1.1.1.1'))]), [{ text: 'Hel' }, { text: 'Hel' }])
+  assert.deepEqual(await first(from('1.1.1.1')), { waiting: true })
+  assert.deepEqual(await first(from('2.2.2.2')), { text: 'Hel' })
+  for (const res of open) res.end()
+  answers = []
+})
+
+test('answers only its own page, and survives an odd address', async () => {
+  const { address, send } = await start()
+  assert.equal((await send(question, { headers: { 'sec-fetch-site': 'cross-site' } })).status, 403)
+  assert.equal((await send(question, { headers: { 'sec-fetch-site': 'same-origin' } })).status, 200)
+  for (const path of ['//', '/%', 'http://', '*']) {
+    const status = await new Promise((resolve, reject) => request(address, { path }, (res) => (res.resume(), resolve(res.statusCode))).on('error', reject).end())
+    assert.equal(status, 404)
+  }
+  assert.equal((await fetch(`${address}/healthz`)).status, 200)
 })
 
 test('limits each visitor by itself', async () => {

@@ -7,7 +7,7 @@ export type Message = {
   role: 'user' | 'assistant'
   text: string
   /** How a reply ended, when it didn't end by itself. */
-  end?: 'stopped' | 'cut' | Failure
+  end?: 'stopped' | 'left' | 'cut' | Failure
   /** Tokens a second. */
   speed?: number
 }
@@ -17,12 +17,23 @@ export type Chat = { id: string; title: string; at: number; messages: Message[] 
 /** What a running reply is doing. */
 export type Run = { chat: string; phase: 'asking' | 'waiting' | 'writing' }
 
-type State = { chats: Chat[]; runs: Run[]; full: boolean }
+/** Why chats can't be saved: the browser has no room, or doesn't allow it. */
+type Unsaved = 'full' | 'blocked' | null
+
+type State = { chats: Chat[]; runs: Run[]; unsaved: Unsaved }
 
 const PREFIX = 'chat:'
 const listeners = new Set<() => void>()
 const stops = new Map<string, AbortController>()
-let state: State = { chats: load(), runs: [], full: false }
+let state: State = { chats: load(), runs: [], unsaved: canSave() ? null : 'blocked' }
+
+function canSave() {
+  try {
+    return Boolean(localStorage)
+  } catch {
+    return false
+  }
+}
 
 /** Every chat has a key of its own, so two open tabs don't undo each other's work. */
 function load(): Chat[] {
@@ -42,12 +53,15 @@ function set(next: Partial<State>) {
   for (const listener of listeners) listener()
 }
 
+/** Whether it worked. */
 function save(chat: Chat) {
   try {
     localStorage.setItem(PREFIX + chat.id, JSON.stringify(chat))
-    if (state.full) set({ full: false })
+    if (state.unsaved) set({ unsaved: null })
+    return true
   } catch {
-    set({ full: true })
+    set({ unsaved: canSave() ? 'full' : 'blocked' })
+    return false
   }
 }
 
@@ -115,7 +129,7 @@ export function askAgain(chat: string, message: string, text?: string) {
   void reply(chat)
 }
 
-export const stop = (chat: string) => stops.get(chat)?.abort()
+export const stop = (chat: string, why: 'stopped' | 'left' = 'stopped') => stops.get(chat)?.abort(why)
 
 export function rename(chat: string, title: string) {
   if (!title.trim()) return
@@ -124,12 +138,37 @@ export function rename(chat: string, title: string) {
 }
 
 export function remove(chats: string[]) {
-  for (const chat of chats) {
-    stop(chat)
-    localStorage.removeItem(PREFIX + chat)
-  }
-  set({ chats: state.chats.filter((c) => !chats.includes(c.id)), full: false })
+  for (const chat of chats) stop(chat)
+  try {
+    for (const chat of chats) localStorage.removeItem(PREFIX + chat)
+    set({ unsaved: null })
+  } catch {}
+  set({ chats: state.chats.filter((c) => !chats.includes(c.id)) })
 }
+
+/**
+ * Saves a reply in its place after its question. Another tab may have gone on with the chat meanwhile, so the reply goes
+ * into the saved chat. Null when the chat was deleted there.
+ */
+function keep(chat: Chat, message: Message, wasSaved: boolean): Chat | null {
+  const question = chat.messages.at(-2)!.id
+  const saved = wasSaved ? load().find((c) => c.id === chat.id) : chat
+  if (!saved) return null
+  const at = saved.messages.findIndex((m) => m.id === question) + 1
+  const answered = saved.messages[at]?.role === 'assistant'
+  const kept = at === 0 ? chat : { ...saved, messages: saved.messages.toSpliced(at, answered ? 1 : 0, message) }
+  save(kept)
+  return kept
+}
+
+// A reply that is being written when the page closes is kept as far as it got.
+addEventListener('pagehide', () => {
+  for (const { chat } of state.runs) {
+    const c = find(chat)
+    if (c) keep(c, { ...c.messages.at(-1)!, end: 'left' }, true)
+    stop(chat, 'left')
+  }
+})
 
 type Line = { text?: string; waiting?: true; error?: Failure; done?: { cut?: true; speed?: number } }
 
@@ -148,7 +187,7 @@ async function* lines(body: ReadableStream<Uint8Array<ArrayBuffer>>): AsyncGener
 async function reply(chat: string) {
   const control = new AbortController()
   stops.set(chat, control)
-  save(find(chat)!)
+  const wasSaved = save(find(chat)!)
   const messages = find(chat)!.messages.filter((m) => m.text).map((m) => ({ role: m.role, content: m.text }))
   change(chat, (c) => ({ ...c, messages: [...c.messages, { id: id(), role: 'assistant', text: '' }] }))
   set({ runs: [...state.runs, { chat, phase: 'asking' }] })
@@ -188,14 +227,15 @@ async function reply(chat: string) {
       }
     }
   } catch {
-    end = control.signal.aborted ? 'stopped' : navigator.onLine ? 'down' : 'offline'
+    end = control.signal.aborted ? control.signal.reason : navigator.onLine ? 'down' : 'offline'
   }
 
   cancelAnimationFrame(frame)
   stops.delete(chat)
-  if (find(chat)) {
-    setLast(chat, (m) => ({ ...m, text, end, speed }))
-    save(find(chat)!)
-  }
-  set({ runs: state.runs.filter((r) => r.chat !== chat) })
+  const mine = find(chat)
+  const kept = mine && keep(mine, { ...mine.messages.at(-1)!, text, end, speed }, wasSaved)
+  set({
+    chats: state.chats.flatMap((c) => (c.id !== chat ? c : (kept ?? []))),
+    runs: state.runs.filter((r) => r.chat !== chat),
+  })
 }

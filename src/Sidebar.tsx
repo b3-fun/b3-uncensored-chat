@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { Ellipsis, Monitor, Moon, PanelLeft, Pencil, Plus, Search, Sun, Trash2 } from 'lucide-react'
 import { DropdownMenu, ToggleGroup } from 'radix-ui'
 import type { Theme } from './hooks'
 import { remove, rename, useStore, type Chat } from './store'
+import { Brand } from './ui/Brand'
 import { Button, Confirm, IconButton } from './ui/controls'
-import { Wordmark } from './ui/Wordmark'
 
 const DAY = 86_400_000
 
@@ -20,9 +20,12 @@ function groupOf(at: number, now = new Date()) {
 
 type ThemeChoice = [Theme, (theme: Theme) => void]
 
-export function Sidebar({ open, theme, onPick, onHide }: { open?: string; theme: ThemeChoice; onPick: (chat: string | null) => void; onHide: () => void }) {
+type Props = { open?: string; theme: ThemeChoice; onPick: (chat: string | null) => void; onHide: (e: MouseEvent) => void; hide: RefObject<HTMLButtonElement | null> }
+
+export function Sidebar({ open, theme, onPick, onHide, hide }: Props) {
   const chats = useStore((s) => s.chats)
-  const full = useStore((s) => s.full)
+  const full = useStore((s) => s.unsaved === 'full')
+  const start = useRef<HTMLButtonElement>(null)
   const [query, setQuery] = useState('')
   const [deleting, setDeleting] = useState<Chat[] | null>(null)
 
@@ -35,13 +38,12 @@ export function Sidebar({ open, theme, onPick, onHide }: { open?: string; theme:
   return (
     <nav className="list" aria-label="Chats">
       <div className="list-head">
-        <Wordmark />
-        <span className="product">Uncensored</span>
-        <IconButton label="Hide chats" onClick={onHide}>
+        <Brand />
+        <IconButton label="Hide chats" ref={hide} onClick={onHide}>
           <PanelLeft />
         </IconButton>
       </div>
-      <Button className="new" onClick={() => onPick(null)}>
+      <Button className="new" ref={start} onClick={() => onPick(null)}>
         <Plus />
         New chat
       </Button>
@@ -77,7 +79,7 @@ export function Sidebar({ open, theme, onPick, onHide }: { open?: string; theme:
         ))}
       </div>
 
-      {full && <p className="full">This browser has no room left. Delete some chats to save new ones.</p>}
+      {full && <p className="full">Delete some chats to make room.</p>}
       <div className="list-foot">
         <ThemeSwitch theme={theme} />
         {chats.length > 0 && (
@@ -94,6 +96,7 @@ export function Sidebar({ open, theme, onPick, onHide }: { open?: string; theme:
           action="Delete"
           onConfirm={() => remove(deleting.map((c) => c.id))}
           onClose={() => setDeleting(null)}
+          back={start}
         />
       )}
     </nav>
@@ -104,6 +107,13 @@ function Row({ chat, open, onPick, onDelete }: { chat: Chat; open: boolean; onPi
   const running = useStore((s) => s.runs.some((r) => r.chat === chat.id))
   const [naming, setNaming] = useState(false)
   const next = useRef<'name' | null>(null)
+  // After a rename with the keyboard, the focus goes back to the chat.
+  const main = useRef<HTMLButtonElement>(null)
+  const key = useRef<string | null>(null)
+  useEffect(() => {
+    if (!naming && key.current) main.current?.focus()
+    key.current = null
+  }, [naming])
   if (naming)
     return (
       <li>
@@ -115,17 +125,23 @@ function Row({ chat, open, onPick, onDelete }: { chat: Chat; open: boolean; onPi
           defaultValue={chat.title}
           maxLength={120}
           onFocus={(e) => e.currentTarget.select()}
-          onBlur={(e) => (rename(chat.id, e.currentTarget.value), setNaming(false))}
+          onBlur={(e) => {
+            if (key.current !== 'Escape') rename(chat.id, e.currentTarget.value)
+            setNaming(false)
+          }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur()
-            if (e.key === 'Escape') (e.stopPropagation(), setNaming(false))
+            if (e.nativeEvent.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return
+            e.preventDefault()
+            e.stopPropagation()
+            key.current = e.key
+            e.currentTarget.blur()
           }}
         />
       </li>
     )
   return (
     <li className="row" data-open={open}>
-      <button type="button" className="row-main" aria-current={open ? 'page' : undefined} onClick={() => onPick(chat.id)}>
+      <button type="button" ref={main} className="row-main" aria-current={open ? 'page' : undefined} onClick={() => onPick(chat.id)}>
         <span dir="auto">{chat.title}</span>
         {running && !open && <i className="running" role="img" aria-label="Writing" />}
       </button>

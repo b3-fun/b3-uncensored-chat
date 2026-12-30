@@ -1,1 +1,1 @@
-https://github.com/b3-fun/b3-uncensored-chat/releases/download/b3iq-v0.1.3/b3iq-uncensored-chat.tgz ba902604bdbf3804ca7501787f8f518306fbd9d3025cb61630aadc5f203f4cc2
+https://github.com/b3-fun/b3-uncensored-chat/releases/download/b3iq-v0.1.4/b3iq-uncensored-chat.tgz b19a0ebcac8c1a53828bb6293b4948e4357e55c67f47e278023044c5aa4dcb7e
